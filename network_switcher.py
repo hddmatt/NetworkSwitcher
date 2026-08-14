@@ -9,11 +9,11 @@ import re
 CONFIG_FILE = os.path.join(os.path.dirname(sys.executable), "network_profiles.json") if getattr(sys, 'frozen', False) else os.path.join(os.path.dirname(__file__), "network_profiles.json")
 
 DEFAULT_PROFILES = [
-    {"name": "默认/自动获取", "gateway": "", "dns": ""},
-    {"name": "国内常用", "gateway": "192.168.1.1", "dns": "114.114.114.114"},
-    {"name": "阿里DNS", "gateway": "", "dns": "223.5.5.5"},
-    {"name": "腾讯DNS", "gateway": "", "dns": "119.29.29.29"},
-    {"name": "Google DNS", "gateway": "", "dns": "8.8.8.8"},
+    {"name": "默认/自动获取", "ip": "", "mask": "", "gateway": "", "dns": "", "dns_backup": ""},
+    {"name": "国内常用", "ip": "192.168.1.100", "mask": "255.255.255.0", "gateway": "192.168.1.1", "dns": "114.114.114.114", "dns_backup": "114.114.114.115"},
+    {"name": "阿里DNS", "ip": "", "mask": "", "gateway": "", "dns": "223.5.5.5", "dns_backup": "223.6.6.6"},
+    {"name": "腾讯DNS", "ip": "", "mask": "", "gateway": "", "dns": "119.29.29.29", "dns_backup": "119.29.29.98"},
+    {"name": "Google DNS", "ip": "", "mask": "", "gateway": "", "dns": "8.8.8.8", "dns_backup": "8.8.4.4"},
 ]
 
 def load_profiles():
@@ -44,16 +44,26 @@ def get_active_network_adapter():
     except:
         return "以太网"
 
-def set_network_config(adapter, gateway, dns):
+def set_network_config(adapter, ip, mask, gateway, dns, dns_backup):
     try:
-        if gateway:
-            subprocess.run(f'netsh interface ip set address name="{adapter}" source=static addr={gateway} mask=255.255.255.0 gateway={gateway}',
+        if ip and gateway:
+            subprocess.run(f'netsh interface ip set address name="{adapter}" source=static addr={ip} mask={mask} gateway={gateway}',
+                         check=True, capture_output=True, shell=True)
+        elif not ip and not gateway:
+            subprocess.run(f'netsh interface ip set address name="{adapter}" source=dhcp',
                          check=True, capture_output=True, shell=True)
 
         if dns:
             subprocess.run(f'netsh interface ip set dns name="{adapter}" source=static addr={dns} index=1',
                          check=True, capture_output=True, shell=True)
-            subprocess.run(f'netsh interface ip add dns name="{adapter}" addr={dns} index=2',
+            if dns_backup:
+                subprocess.run(f'netsh interface ip add dns name="{adapter}" addr={dns_backup} index=2',
+                             check=True, capture_output=True, shell=True)
+            else:
+                subprocess.run(f'netsh interface ip set dns name="{adapter}" source=dhcp',
+                             check=True, capture_output=True, shell=True)
+        else:
+            subprocess.run(f'netsh interface ip set dns name="{adapter}" source=dhcp',
                          check=True, capture_output=True, shell=True)
         return True
     except Exception as e:
@@ -179,7 +189,12 @@ class NetworkSwitcherApp:
         if selection:
             idx = selection[0]
             p = self.temp_profiles[idx]
-            info = f"网关: {p['gateway'] or '自动获取'}  |  DNS: {p['dns'] or '自动获取'}"
+            ip = p.get('ip', '') or '自动获取'
+            mask = p.get('mask', '') or '自动获取'
+            gw = p.get('gateway', '') or '自动获取'
+            dns = p.get('dns', '') or '自动获取'
+            dns2 = p.get('dns_backup', '') or '无'
+            info = f"IP: {ip}  掩码: {mask}  网关: {gw}  DNS: {dns}  备用DNS: {dns2}"
             self.info_label.config(text=info)
     
     def toggle_edit(self):
@@ -208,7 +223,8 @@ class NetworkSwitcherApp:
         idx = selection[0]
         profile = self.profiles[idx]
         
-        result = set_network_config(self.adapter, profile['gateway'], profile['dns'])
+        result = set_network_config(self.adapter, profile.get('ip', ''), profile.get('mask', '255.255.255.0'), 
+                                    profile.get('gateway', ''), profile.get('dns', ''), profile.get('dns_backup', ''))
         
         if result is True:
             self.status_label.config(text=f"✓ 已应用: {profile['name']}", foreground='green')
@@ -227,41 +243,68 @@ class NetworkSwitcherApp:
         
         edit_window = tk.Toplevel(self.root)
         edit_window.title("编辑方案")
-        edit_window.geometry("400x250")
+        edit_window.geometry("400x420")
         edit_window.resizable(False, False)
         edit_window.transient(self.root)
         edit_window.grab_set()
         
-        ttk.Label(edit_window, text="方案名称:").pack(pady=(20, 5))
-        name_entry = ttk.Entry(edit_window, width=30)
-        name_entry.insert(0, profile['name'])
-        name_entry.pack()
+        main_frame = ttk.Frame(edit_window, padding="10")
+        main_frame.pack(fill=tk.BOTH, expand=True)
         
-        ttk.Label(edit_window, text="网关地址 (留空自动获取):").pack(pady=(15, 5))
-        gw_entry = ttk.Entry(edit_window, width=30)
-        gw_entry.insert(0, profile['gateway'])
-        gw_entry.pack()
+        row = 0
+        ttk.Label(main_frame, text="方案名称:").grid(row=row, column=0, sticky=tk.W, pady=3)
+        name_entry = ttk.Entry(main_frame, width=30)
+        name_entry.insert(0, profile.get('name', ''))
+        name_entry.grid(row=row, column=1, pady=3)
         
-        ttk.Label(edit_window, text="DNS服务器 (留空自动获取):").pack(pady=(15, 5))
-        dns_entry = ttk.Entry(edit_window, width=30)
-        dns_entry.insert(0, profile['dns'])
-        dns_entry.pack()
+        row += 1
+        ttk.Label(main_frame, text="IP地址:").grid(row=row, column=0, sticky=tk.W, pady=3)
+        ip_entry = ttk.Entry(main_frame, width=30)
+        ip_entry.insert(0, profile.get('ip', ''))
+        ip_entry.grid(row=row, column=1, pady=3)
+        
+        row += 1
+        ttk.Label(main_frame, text="子网掩码:").grid(row=row, column=0, sticky=tk.W, pady=3)
+        mask_entry = ttk.Entry(main_frame, width=30)
+        mask_entry.insert(0, profile.get('mask', '255.255.255.0'))
+        mask_entry.grid(row=row, column=1, pady=3)
+        
+        row += 1
+        ttk.Label(main_frame, text="网关地址:").grid(row=row, column=0, sticky=tk.W, pady=3)
+        gw_entry = ttk.Entry(main_frame, width=30)
+        gw_entry.insert(0, profile.get('gateway', ''))
+        gw_entry.grid(row=row, column=1, pady=3)
+        
+        row += 1
+        ttk.Label(main_frame, text="主DNS:").grid(row=row, column=0, sticky=tk.W, pady=3)
+        dns_entry = ttk.Entry(main_frame, width=30)
+        dns_entry.insert(0, profile.get('dns', ''))
+        dns_entry.grid(row=row, column=1, pady=3)
+        
+        row += 1
+        ttk.Label(main_frame, text="备用DNS:").grid(row=row, column=0, sticky=tk.W, pady=3)
+        dns2_entry = ttk.Entry(main_frame, width=30)
+        dns2_entry.insert(0, profile.get('dns_backup', ''))
+        dns2_entry.grid(row=row, column=1, pady=3)
         
         def save_edit():
             self.temp_profiles[idx] = {
-                'name': name_entry.get() or profile['name'],
+                'name': name_entry.get() or profile.get('name', ''),
+                'ip': ip_entry.get(),
+                'mask': mask_entry.get(),
                 'gateway': gw_entry.get(),
-                'dns': dns_entry.get()
+                'dns': dns_entry.get(),
+                'dns_backup': dns2_entry.get()
             }
             self.update_profile_list()
             edit_window.destroy()
         
-        btn_frame = ttk.Frame(edit_window)
-        btn_frame.pack(pady=20)
+        btn_frame = ttk.Frame(main_frame)
+        btn_frame.grid(row=row+1, column=0, columnspan=2, pady=20)
         ttk.Button(btn_frame, text="保存", command=save_edit).pack(side=tk.LEFT, padx=5)
-        ttk.Button(btn_frame, text="删除此方案", command=lambda: [self.temp_profiles.pop(idx), 
-                                                                   self.update_profile_list(), 
-                                                                   edit_window.destroy()]).pack(side=tk.LEFT, padx=5)
+        ttk.Button(btn_frame, text="删除", command=lambda: [self.temp_profiles.pop(idx), 
+                                                           self.update_profile_list(), 
+                                                           edit_window.destroy()]).pack(side=tk.LEFT, padx=5)
         ttk.Button(btn_frame, text="取消", command=edit_window.destroy).pack(side=tk.LEFT, padx=5)
 
 if __name__ == "__main__":
