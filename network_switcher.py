@@ -47,23 +47,14 @@ def get_active_network_adapter():
 def set_network_config(adapter, gateway, dns):
     try:
         if gateway:
-            subprocess.run(['netsh', 'interface', 'ip', 'set', 'address',
-                          f'name={adapter}', 'source=static', f'addr={gateway}',
-                          'mask=255.255.255.0', 'gateway=both'],
-                         check=True, capture_output=True)
-        else:
-            subprocess.run(['netsh', 'interface', 'ip', 'set', 'address',
-                          f'name={adapter}', 'source=dhcp'],
-                         check=True, capture_output=True)
+            subprocess.run(f'netsh interface ip set address name="{adapter}" source=static addr={gateway} mask=255.255.255.0 gateway={gateway}',
+                         check=True, capture_output=True, shell=True)
 
         if dns:
-            subprocess.run(['netsh', 'interface', 'ip', 'set', 'dns',
-                          f'name={adapter}', 'source=static', f'addr={dns}', 'index=1'],
-                         check=True, capture_output=True)
-        else:
-            subprocess.run(['netsh', 'interface', 'ip', 'set', 'dns',
-                          f'name={adapter}', 'source=dhcp'],
-                         check=True, capture_output=True)
+            subprocess.run(f'netsh interface ip set dns name="{adapter}" source=static addr={dns} index=1',
+                         check=True, capture_output=True, shell=True)
+            subprocess.run(f'netsh interface ip add dns name="{adapter}" addr={dns} index=2',
+                         check=True, capture_output=True, shell=True)
         return True
     except Exception as e:
         return str(e)
