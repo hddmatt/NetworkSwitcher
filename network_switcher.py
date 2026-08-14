@@ -4,6 +4,7 @@ import subprocess
 import json
 import os
 import sys
+import re
 
 CONFIG_FILE = os.path.join(os.path.dirname(sys.executable), "network_profiles.json") if getattr(sys, 'frozen', False) else os.path.join(os.path.dirname(__file__), "network_profiles.json")
 
@@ -30,15 +31,15 @@ def save_profiles(profiles):
 
 def get_active_network_adapter():
     try:
-        result = subprocess.run(['netsh', 'interface', 'show', 'interface'], 
+        result = subprocess.run(['netsh', 'interface', 'show', 'interface'],
                               capture_output=True, text=True, encoding='utf-8')
         lines = result.stdout.strip().split('\n')
-        for line in lines[3:]:
+        for line in lines:
             if '已连接' in line or 'Connected' in line:
-                parts = line.split()
-                for j in range(len(parts) - 1, -1, -1):
-                    if parts[j] not in ['已连接', 'Connected', 'Enabled', 'Disabled']:
-                        return parts[j]
+                parts = re.split(r'\s{2,}', line.strip())
+                for part in reversed(parts):
+                    if part and part not in ['已连接', 'Connected', 'Enabled', 'Disabled']:
+                        return part
         return "以太网"
     except:
         return "以太网"
