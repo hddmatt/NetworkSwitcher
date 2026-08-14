@@ -34,11 +34,11 @@ def get_active_network_adapter():
                               capture_output=True, text=True, encoding='utf-8')
         lines = result.stdout.strip().split('\n')
         for line in lines[3:]:
-            parts = line.split()
-            if parts and '已连接' in line or 'Connected' in line:
-                for i, p in enumerate(parts):
-                    if p in ['已连接', 'Connected'] and i > 0:
-                        return parts[i-1]
+            if '已连接' in line or 'Connected' in line:
+                parts = line.split()
+                for j in range(len(parts) - 1, -1, -1):
+                    if parts[j] not in ['已连接', 'Connected', 'Enabled', 'Disabled']:
+                        return parts[j]
         return "以太网"
     except:
         return "以太网"
@@ -46,22 +46,22 @@ def get_active_network_adapter():
 def set_network_config(adapter, gateway, dns):
     try:
         if gateway:
-            subprocess.run(['netsh', 'interface', 'ip', 'set', 'address', 
-                          f'name={adapter}', 'source=static', f'addr={gateway}', 
-                          'mask=255.255.255.0', 'gateway=both'], 
+            subprocess.run(['netsh', 'interface', 'ip', 'set', 'address',
+                          f'name={adapter}', 'source=static', f'addr={gateway}',
+                          'mask=255.255.255.0', 'gateway=both'],
                          check=True, capture_output=True)
         else:
-            subprocess.run(['netsh', 'interface', 'ip', 'set', 'address', 
-                          f'name={adapter}', 'source=dhcp'], 
+            subprocess.run(['netsh', 'interface', 'ip', 'set', 'address',
+                          f'name={adapter}', 'source=dhcp'],
                          check=True, capture_output=True)
-        
+
         if dns:
-            subprocess.run(['netsh', 'interface', 'ip', 'set', 'dns', 
-                          f'name={adapter}', 'source=static', f'addr={dns}', 'index=1'], 
+            subprocess.run(['netsh', 'interface', 'ip', 'set', 'dns',
+                          f'name={adapter}', 'source=static', f'addr={dns}', 'index=1'],
                          check=True, capture_output=True)
         else:
-            subprocess.run(['netsh', 'interface', 'ip', 'set', 'dns', 
-                          f'name={adapter}', 'source=dhcp'], 
+            subprocess.run(['netsh', 'interface', 'ip', 'set', 'dns',
+                          f'name={adapter}', 'source=dhcp'],
                          check=True, capture_output=True)
         return True
     except Exception as e:
